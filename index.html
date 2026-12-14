@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>威士忌發酵動力學 Whisky Fermentation Kinetics｜示意模型</title>
+<style>
+:root{--bg:#150f1c;--panel:#211631;--panel2:#2b1e40;--ink:#f4ecfa;--muted:#c9b8dd;--amber:#f0a832;--amber2:#ffcf6e;--red:#b91c1c;--line:#4d3866;--good:#7fc96b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1000px 500px at 85% -10%,#452a63,transparent),var(--bg);color:var(--ink);line-height:1.55}
+.age-banner{position:sticky;top:0;z-index:20;background:var(--red);color:#fff;text-align:center;font-weight:800;letter-spacing:.06em;padding:.65rem .8rem;font-size:clamp(1rem,3.4vw,1.35rem);box-shadow:0 4px 18px rgba(0,0,0,.45)}
+header,main,footer{max-width:1120px;margin:auto;padding:1rem}
+h1{margin:.4rem 0 .2rem;font-size:clamp(1.7rem,5vw,2.7rem)}h1 .en{color:var(--amber2);font-size:.55em;display:block}
+.sub{color:var(--muted);max-width:74ch}.badge{display:inline-block;border:1px solid var(--amber);color:var(--amber2);border-radius:999px;padding:.08rem .6rem;font-size:.85rem;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr;gap:1rem}@media(min-width:880px){.grid{grid-template-columns:1fr 1.2fr}}
+.card{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:1rem;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+h2{margin:.1rem 0 .7rem;font-size:1.15rem;color:var(--amber2)}
+label{display:block;margin:.65rem 0 .15rem;font-weight:650}label output{float:right;color:var(--amber2);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--amber)}select{background:#120b1c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:.45rem;width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.8rem}button{background:#34204e;color:var(--ink);border:1px solid var(--amber);border-radius:999px;padding:.45rem .95rem;cursor:pointer;font-weight:700}button:hover{background:var(--amber);color:#241503}
+canvas{width:100%;height:auto;background:#120b1c;border:1px solid var(--line);border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:.6rem}.stat{background:#120b1c;border:1px solid var(--line);border-radius:12px;padding:.6rem}.stat b{display:block;font-size:1.22rem;color:var(--amber2)}.stat span{color:var(--muted);font-size:.85rem}
+table{width:100%;border-collapse:collapse;font-size:.93rem}th,td{padding:.42rem .35rem;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}
+footer{color:var(--muted);font-size:.9rem;border-top:1px solid var(--line)}details{margin-top:.8rem}summary{cursor:pointer;color:var(--amber2);font-weight:700}
+</style>
+</head>
+<body>
+<div class="age-banner" role="alert">⚠ 未滿十八歲禁止飲酒 ⚠<br><small>酒後不開車，安全有保障</small></div>
+<header>
+<span class="badge">示意模型 · 教育用途</span>
+<h1>威士忌發酵動力學<span class="en">Whisky Fermentation Kinetics</span></h1>
+<p class="sub">Monod 酵母生長、乙醇抑制、遲滯期適應與酯類生成：以 RK4 積分常微分方程，比較溫度與接種量（pitching rate）如何改變發酵速度、最終酒精度與果香酯。所有菌株參數皆為示意模型，非任何酒廠的真實製程。</p>
+</header>
+<main class="grid">
+<section class="card" aria-label="控制面板">
+<h2>🧫 發酵參數</h2>
+<label for="strain">酵母菌株（示意）</label>
+<select id="strain">
+<option value="distiller">蒸餾酵母型（快、耐酒精）</option>
+<option value="fruity">果香酯高產型</option>
+<option value="slow">低溫慢發酵型</option>
+</select>
+<label>發酵溫度 <output id="tempOut"></output></label><input id="temp" type="range" min="14" max="36" step="0.5" value="24">
+<label>接種量 pitching rate <output id="pitchOut"></output></label><input id="pitch" type="range" min="0.2" max="4" step="0.1" value="1.2">
+<label>初始可發酵糖 <output id="sugarOut"></output></label><input id="sugar" type="range" min="80" max="220" step="5" value="150">
+<label>pH <output id="phOut"></output></label><input id="ph" type="range" min="3.6" max="6" step="0.1" value="4.8">
+<label>營養鹽（氮源）水準 <output id="nutrientOut"></output></label><input id="nutrient" type="range" min="0.2" max="2" step="0.1" value="1">
+<label>模擬時長 <output id="hoursOut"></output></label><input id="hours" type="range" min="36" max="168" step="6" value="96">
+<div class="btns">
+<button data-preset="classic">經典 24°C</button>
+<button data-preset="cool">低溫慢釀 18°C</button>
+<button data-preset="hot">高溫快釀 32°C</button>
+<button data-preset="underpitch">接種不足</button>
+</div>
+<details><summary>動力學模型說明</summary>
+<p>μ = μ<sub>max</sub> · S/(K<sub>s</sub>+S) · f(T) · f(pH) · (1−P/P<sub>max</sub>)<sup>n</sup> · 適應因子（Monod＋乙醇抑制＋遲滯期）。dX/dt=μX−k<sub>d</sub>X；dP/dt=q<sub>p</sub>X；dS/dt=−(dP/dt)/Y<sub>P/S</sub>−μX/Y<sub>X/S</sub>−mX。酯生成速率隨溫度與生長活性上升、隨乙醇累積趨緩，並有緩慢水解。以 RK4、dt=0.05 小時積分；CO₂ 以化學計量比由乙醇推估。酒精度換算：1% vol ≈ 7.89 g/L 乙醇。</p>
+</details>
+</section>
+<section>
+<div class="card">
+<h2>📈 發酵曲線</h2>
+<canvas id="chart" width="680" height="400" aria-label="發酵曲線圖"></canvas>
+<p class="sub" id="legend"></p>
+</div>
+<div class="card" style="margin-top:1rem">
+<h2>🍶 洗液（wash）結果（示意）</h2>
+<div class="stats" id="stats"></div>
+<p class="sub" id="note"></p>
+<h2 style="margin-top:1rem">🌡️ 溫度情境比較（其餘參數相同）</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>溫度</th><th>酒精度 %vol</th><th>衰減率 %</th><th>酯 mg/L</th><th>達 90% 衰減（小時）</th></tr></thead><tbody id="compare"></tbody></table></div>
+</div>
+</section>
+</main>
+<footer>
+<p><strong>免責聲明：</strong>本頁為示意模型，僅供教育與資訊用途；菌株、酯含量與酒精度均為簡化教學估計，不代表任何酒廠、品牌或產品，亦不構成生產或飲用建議。實際釀造與蒸餾須遵循所在地法規。</p>
+<p><strong>未滿十八歲禁止飲酒。酒後不開車，安全有保障。</strong></p>
+</footer>
+<script>
+"use strict";
+/* ---------- fermentation kinetics (示意模型) ---------- */
+function clamp(v,a,b){return Math.min(b,Math.max(a,v));}
+var STRAINS={
+ distiller:{name:"蒸餾酵母型",muMax:0.34,Ks:9,Pmax:118,inhibN:1.4,esterK:1.0,Yps:0.462,Yxs:0.46,qpMax:1.55,Topt:27},
+ fruity:{name:"果香酯高產型",muMax:0.29,Ks:12,Pmax:104,inhibN:1.6,esterK:2.1,Yps:0.452,Yxs:0.44,qpMax:1.35,Topt:25},
+ slow:{name:"低溫慢發酵型",muMax:0.24,Ks:7,Pmax:110,inhibN:1.3,esterK:1.35,Yps:0.468,Yxs:0.48,qpMax:1.15,Topt:21}
+};
+function monod(S,Ks){ return S<=0?0:S/(Ks+S); }
+function tempFactor(T,Topt){ return Math.exp(-Math.pow(T-Topt,2)/(2*7.5*7.5)); }
+function phFactor(pH){ return Math.exp(-Math.pow(pH-4.9,2)/(2*0.85*0.85)); }
+function ethanolInhibition(P,Pmax,n){ return Math.pow(clamp(1-P/Pmax,0,1),n); }
+function abvFromEthanol(gPerL){ return gPerL/7.89; }
+function simulateFermentation(p){
+  p=Object.assign({strain:"distiller",temp:24,pitch:1.2,sugar:150,ph:4.8,nutrient:1,hours:96},p||{});
+  var st=STRAINS[p.strain]||STRAINS.distiller;
+  var dt=0.05, steps=Math.round(p.hours/dt);
+  /* state: X yeast g/L, S sugar g/L, P ethanol g/L, E ester mg/L, H higher alcohols mg/L, A adaptation 0..1 */
+  var y=[p.pitch,p.sugar,0,2,8,0.04];
+  var tauLag=clamp(9/(0.35+p.pitch)*Math.exp(-(p.temp-20)*0.05),1.2,26); /* lag adaptation time h */
+  var nutrientF=0.55+0.45*clamp(p.nutrient,0,1.4)/1.4*1.4/1.4+0.0; nutrientF=clamp(0.6+0.4*p.nutrient,0.6,1.25);
+  function deriv(y,t){
+    var X=y[0],S=Math.max(0,y[1]),P=y[2],E=y[3],H=y[4],A=y[5];
+    var mu=st.muMax*monod(S,st.Ks)*tempFactor(p.temp,st.Topt)*phFactor(p.ph)
+           *ethanolInhibition(P,st.Pmax,st.inhibN)*A*nutrientF;
+    /* carrying capacity from nitrogen */
+    var Xmax=4.5+5.5*clamp(p.nutrient,0.2,2);
+    var growth=mu*X*clamp(1-X/Xmax,0,1);
+    var kd=0.0016+0.02*Math.pow(clamp(P/st.Pmax,0,1),4)+0.012*Math.pow(clamp((p.temp-31)/7,0,1),2);
+    var qp=st.qpMax*monod(S,st.Ks*1.6)*Math.pow(tempFactor(p.temp,st.Topt+2),0.8)
+           *ethanolInhibition(P,st.Pmax*1.04,0.9)*A;
+    var dP=qp*X*(S>0.05?1:S/0.05);
+    var dS=-dP/st.Yps-growth/st.Yxs-0.012*X*monod(S,st.Ks);
+    if(S<=0){dS=0;dP=0;}
+    var esterTemp=Math.exp((p.temp-22)*0.085);
+    var dE=st.esterK*2.6*X*esterTemp*monod(S,26)*ethanolInhibition(P,st.Pmax,0.55)*A-0.0018*E;
+    var dH=1.15*X*Math.exp((p.temp-22)*0.06)*monod(S,30)*A-0.0008*H;
+    var dA=(1-A)/tauLag;
+    return [growth-kd*X,dS,dP,dE,dH,dA];
+  }
+  var series=[{t:0,X:y[0],S:y[1],P:0,abv:0,ester:y[3],higher:y[4],co2:0}];
+  var t90=null;
+  for(var i=1;i<=steps;i++){
+    var t=(i-1)*dt;
+    var k1=deriv(y,t);
+    var y2=y.map(function(v,j){return v+k1[j]*dt/2;});
+    var k2=deriv(y2,t+dt/2);
+    var y3=y.map(function(v,j){return v+k2[j]*dt/2;});
+    var k3=deriv(y3,t+dt/2);
+    var y4=y.map(function(v,j){return v+k3[j]*dt;});
+    var k4=deriv(y4,t+dt);
+    y=y.map(function(v,j){return v+dt*(k1[j]+2*k2[j]+2*k3[j]+k4[j])/6;});
+    y[0]=Math.max(0,y[0]);y[1]=Math.max(0,y[1]);y[2]=Math.max(0,y[2]);y[5]=clamp(y[5],0,1);
+    var tt=i*dt;
+    if(t90===null&&y[1]<=p.sugar*0.10) t90=tt;
+    if(i%10===0||i===steps) series.push({t:tt,X:y[0],S:y[1],P:y[2],abv:abvFromEthanol(y[2]),ester:y[3],higher:y[4],co2:y[2]*44.01/46.07});
+  }
+  var attenuation=p.sugar>0?(1-y[1]/p.sugar)*100:0;
+  return {params:p,strain:st,series:series,
+    final:{X:y[0],S:y[1],P:y[2],abv:abvFromEthanol(y[2]),ester:y[3],higher:y[4],co2:y[2]*44.01/46.07,adaptation:y[5]},
+    attenuation:attenuation,t90:t90,lagTau:tauLag,
+    peakX:Math.max.apply(null,series.map(function(s){return s.X;}))};
+}
+/* ---------- UI ---------- */
+var $=function(id){return document.getElementById(id);};
+var IDS=["temp","pitch","sugar","ph","nutrient","hours"];
+function readParams(){return{strain:$("strain").value,temp:+$("temp").value,pitch:+$("pitch").value,
+ sugar:+$("sugar").value,ph:+$("ph").value,nutrient:+$("nutrient").value,hours:+$("hours").value};}
+function draw(sim){
+  var cv=$("chart"),ctx=null;try{ctx=cv&&cv.getContext&&cv.getContext("2d");}catch(e){ctx=null;}
+  if(!ctx)return;
+  var W=cv.width,H=cv.height,padL=46,padR=14,padT=16,padB=34,pw=W-padL-padR,ph=H-padT-padB;
+  var tMax=sim.params.hours,sMax=sim.params.sugar;
+  ctx.clearRect(0,0,W,H);ctx.font="12px system-ui";ctx.strokeStyle="#4d3866";ctx.fillStyle="#c9b8dd";ctx.textAlign="right";
+  for(var g=0;g<=4;g++){var y=padT+ph*g/4;ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(padL+pw,y);ctx.stroke();
+    ctx.fillText(Math.round(sMax*(1-g/4)),padL-6,y+4);}
+  ctx.textAlign="center";
+  for(var d=0;d<=tMax;d+=24)ctx.fillText(d+"h",padL+pw*d/tMax,H-12);
+  function line(get,color){ctx.beginPath();sim.series.forEach(function(pt,i){
+    var x=padL+pw*pt.t/tMax,y=padT+ph*(1-clamp(get(pt)/sMax,0,1));
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.strokeStyle=color;ctx.lineWidth=2.4;ctx.stroke();ctx.lineWidth=1;}
+  line(function(s){return s.S;},"#7fc96b");
+  line(function(s){return s.P;},"#f0a832");
+  line(function(s){return s.X*12;},"#6bb8e8");
+  line(function(s){return s.ester*0.55;},"#e88fd0");
+}
+function run(){
+  var p=readParams();
+  $("tempOut").textContent=p.temp+" °C";$("pitchOut").textContent=p.pitch.toFixed(1)+" g/L";
+  $("sugarOut").textContent=p.sugar+" g/L";$("phOut").textContent=p.ph.toFixed(1);
+  $("nutrientOut").textContent=p.nutrient.toFixed(1)+"×";$("hoursOut").textContent=p.hours+" 小時";
+  var sim=simulateFermentation(p),f=sim.final;
+  $("legend").innerHTML='<span style="color:#7fc96b">— 殘糖 g/L</span>　<span style="color:#f0a832">— 乙醇 g/L</span>　<span style="color:#6bb8e8">— 酵母 ×12 g/L</span>　<span style="color:#e88fd0">— 酯 ×0.55 mg/L</span>（示意模型）';
+  $("stats").innerHTML=
+    '<div class="stat"><b>'+f.abv.toFixed(2)+'% vol</b><span>洗液酒精度</span></div>'+
+    '<div class="stat"><b>'+sim.attenuation.toFixed(1)+'%</b><span>衰減率</span></div>'+
+    '<div class="stat"><b>'+f.S.toFixed(1)+' g/L</b><span>殘糖</span></div>'+
+    '<div class="stat"><b>'+f.ester.toFixed(0)+' mg/L</b><span>酯類（果香示意）</span></div>'+
+    '<div class="stat"><b>'+f.higher.toFixed(0)+' mg/L</b><span>高級醇（示意）</span></div>'+
+    '<div class="stat"><b>'+sim.peakX.toFixed(1)+' g/L</b><span>酵母峰值</span></div>'+
+    '<div class="stat"><b>'+(sim.t90==null?"未達":sim.t90.toFixed(0)+" 小時")+'</b><span>達 90% 衰減</span></div>'+
+    '<div class="stat"><b>'+f.co2.toFixed(0)+' g/L</b><span>累計 CO₂</span></div>';
+  var hints=[];
+  if(sim.attenuation<85)hints.push("衰減不足：可能溫度過低、接種量太少、營養不足或乙醇抑制提早停滯（stuck fermentation 示意）。");
+  if(p.temp>=30)hints.push("高溫加速發酵並提高酯與高級醇，但酵母衰亡與風味粗糙風險上升。");
+  if(p.temp<=19)hints.push("低溫發酵較慢、酯生成較溫和，通常帶來更乾淨的風味（示意）。");
+  if(f.abv>=7&&f.abv<=9.5&&sim.attenuation>=90)hints.push("落在典型威士忌洗液約 7–9.5% vol 區間（示意模型）。");
+  $("note").textContent=hints.join(" ");
+  $("compare").innerHTML=[18,22,26,30].map(function(T){
+    var s2=simulateFermentation(Object.assign({},p,{temp:T}));
+    return '<tr'+(Math.abs(T-p.temp)<0.01?' style="color:var(--amber2);font-weight:700"':'')+'><td>'+T+' °C</td><td>'+s2.final.abv.toFixed(2)+'</td><td>'+s2.attenuation.toFixed(1)+'</td><td>'+s2.final.ester.toFixed(0)+'</td><td>'+(s2.t90==null?"未達":s2.t90.toFixed(0))+'</td></tr>';
+  }).join("");
+  draw(sim);
+  window.__app.lastSim=sim;
+}
+IDS.forEach(function(id){$(id).addEventListener("input",run);});
+$("strain").addEventListener("change",run);
+var PRESETS={classic:{temp:24,pitch:1.2,sugar:150,ph:4.8,nutrient:1,hours:96,strain:"distiller"},
+ cool:{temp:18,pitch:1.6,sugar:145,ph:4.8,nutrient:1,hours:144,strain:"slow"},
+ hot:{temp:32,pitch:1.0,sugar:155,ph:4.7,nutrient:1,hours:72,strain:"distiller"},
+ underpitch:{temp:24,pitch:0.25,sugar:150,ph:4.8,nutrient:0.5,hours:96,strain:"distiller"}};
+Array.prototype.forEach.call(document.querySelectorAll("[data-preset]"),function(btn){
+  btn.addEventListener("click",function(){var pr=PRESETS[btn.dataset.preset];
+    IDS.forEach(function(id){$(id).value=pr[id];});$("strain").value=pr.strain;run();});
+});
+window.__app={simulateFermentation:simulateFermentation,monod:monod,tempFactor:tempFactor,phFactor:phFactor,
+ ethanolInhibition:ethanolInhibition,abvFromEthanol:abvFromEthanol,STRAINS:STRAINS,run:run,lastSim:null};
+run();
+</script>
+</body>
+</html>
